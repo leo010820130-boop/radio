@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <title>РадиоСпутник — Частоты эфира и Азбука Морзе</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #090d16; color: #e2e8f0; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+    .font-mono-radio { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .radio-glow { box-shadow: 0 0 24px rgba(16, 185, 129, 0.08); }
+    .led-on { background-color: #10b981; box-shadow: 0 0 14px #10b981, 0 0 28px rgba(16, 185, 129, 0.6); }
+    .led-off { background-color: #1e293b; }
+    .led-rx-on { background-color: #f59e0b; box-shadow: 0 0 14px #f59e0b, 0 0 28px rgba(245, 158, 11, 0.6); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    .safe-top { padding-top: env(safe-area-inset-top); }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<div id="toast" class="fixed bottom-4 right-4 z-50 hidden bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-opacity duration-200"></div>
+
+<!-- Баннер разрешения микрофона (глобальный, показывается при отказе) -->
+<div id="globalMicBanner" class="hidden fixed top-0 left-0 right-0 z-40 bg-rose-900/95 backdrop-blur border-b border-rose-500/50 px-4 py-2.5 text-xs text-rose-100 safe-top">
+  <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+    <span id="globalMicBannerText">Микрофон заблокирован. Разрешите доступ в настройках телефона.</span>
+    <button id="retryMicBtn" type="button" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold shrink-0">Повторить</button>
+  </div>
+</div>
+
+<header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">РадиоСпутник</h1>
+        <p class="text-xs text-slate-400">Реальные частоты эфира + Морзянка</p>
+      </div>
+    </div>
+
+    <nav class="w-full sm:w-auto grid grid-cols-2 sm:flex sm:items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
+      <button id="tabBtn-freq" type="button" class="tab-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-center">Частоты</button>
+      <button id="tabBtn-morse" type="button" class="tab-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-slate-400 hover:text-slate-200 text-center">Морзе</button>
+      <button id="tabBtn-decode" type="button" class="tab-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-slate-400 hover:text-slate-200 text-center">Расшифровка</button>
+      <button id="tabBtn-live" type="button" class="tab-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-slate-400 hover:text-slate-200 inline-flex items-center justify-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+        <span>Эфир</span>
+      </button>
+    </nav>
+  </div>
+</header>
+
+<main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 space-y-5 safe-bottom">
+
+<!-- TAB 1 -->
+<section id="panel-freq" class="space-y-4">
+  <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 radio-glow space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base sm:text-lg font-semibold text-white">Где и кто сейчас в эфире</h2>
+        <p id="localTimeBanner" class="text-xs text-slate-400 mt-0.5">Загрузка...</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="https://433175.ru/catalog/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300 border border-slate-700">433175.ru ↗</a>
+        <a href="http://websdr.org/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-sky-300 border border-slate-700">WebSDR ↗</a>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div>
+        <label for="countrySelect" class="block text-xs font-medium text-slate-400 mb-1">Страна</label>
+        <select id="countrySelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+          <option value="RU">Россия</option><option value="US">США</option><option value="GB">Великобритания</option><option value="DE">Германия</option><option value="JP">Япония</option>
+        </select>
+      </div>
+      <div>
+        <label for="citySelect" class="block text-xs font-medium text-slate-400 mb-1">Город</label>
+        <select id="citySelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"></select>
+      </div>
+      <div>
+        <label for="licenseFilter" class="block text-xs font-medium text-slate-400 mb-1">Лицензия</label>
+        <select id="licenseFilter" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+          <option value="all">Все</option><option value="free">Без лицензии</option><option value="ham">Радиолюбительские</option>
+        </select>
+      </div>
+      <div>
+        <label for="freqSearch" class="block text-xs font-medium text-slate-400 mb-1">Поиск</label>
+        <input id="freqSearch" type="text" placeholder="145, репитер..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+      </div>
+    </div>
+  </div>
+  <div id="freqList" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+</section>
+
+<!-- TAB 2 -->
+<section id="panel-morse" class="hidden space-y-5">
+  <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 radio-glow space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div id="txLed" class="w-3.5 h-3.5 rounded-full led-off transition-all duration-75"></div>
+        <h2 class="text-base sm:text-lg font-semibold text-white">Передатчик Морзе</h2>
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" class="preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700" data-text="SOS">SOS</button>
+        <button type="button" class="preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700" data-text="ПРИВЕТ">ПРИВЕТ</button>
+        <button type="button" class="preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700" data-text="CQ CQ 73">CQ CQ 73</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="space-y-2">
+        <label for="morseInput" class="block text-xs font-medium text-slate-400">Введите текст:</label>
+        <textarea id="morseInput" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">ПРИВЕТ 73</textarea>
+      </div>
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400">Код Морзе:</span>
+          <button id="copyMorseBtn" type="button" class="text-xs text-emerald-400 hover:text-emerald-300 font-medium">Копировать</button>
+        </div>
+        <div id="morseOutput" class="w-full min-h-[82px] max-h-36 overflow-y-auto bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono-radio text-base tracking-wider text-emerald-300 break-words leading-relaxed"></div>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-800/80">
+      <button id="playMorseBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors">
+        <span id="playMorseIcon">▶</span><span id="playMorseLabel">Воспроизвести</span>
+      </button>
+      <button id="stopMorseBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium border border-slate-700">■ Стоп</button>
+      <div class="flex items-center gap-2 text-xs text-slate-300">
+        <label for="wpmSlider">Скорость:</label>
+        <input id="wpmSlider" type="range" min="6" max="30" value="15" class="w-24 accent-emerald-500" />
+        <span id="wpmVal" class="font-mono-radio text-emerald-300 w-14">15 WPM</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-slate-300">
+        <label for="toneSlider">Тон:</label>
+        <input id="toneSlider" type="range" min="400" max="1000" step="25" value="700" class="w-24 accent-emerald-500" />
+        <span id="toneVal" class="font-mono-radio text-emerald-300 w-14">700 Гц</span>
+      </div>
+    </div>
+  </div>
+  <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-base sm:text-lg font-semibold text-white">Алфавит Морзе</h2>
+        <p class="text-xs text-slate-400">Нажмите на букву</p>
+      </div>
+      <div class="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <button type="button" class="alpha-tab-btn px-3 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300" data-alpha="ru">RU</button>
+        <button type="button" class="alpha-tab-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white" data-alpha="en">EN</button>
+        <button type="button" class="alpha-tab-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white" data-alpha="num">123</button>
+      </div>
+    </div>
+    <div id="alphabetGrid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-8 gap-2.5"></div>
+  </div>
+</section>
+
+<!-- TAB 3 -->
+<section id="panel-decode" class="hidden space-y-5">
+  <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 radio-glow space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div id="rxLed" class="w-3.5 h-3.5 rounded-full led-off transition-all duration-75"></div>
+        <div>
+          <h2 class="text-base sm:text-lg font-semibold text-white">Слушать рацию</h2>
+          <p class="text-xs text-slate-400">Поднесите рацию к микрофону</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <span class="text-xs text-slate-400 pl-2">Язык:</span>
+        <button type="button" class="decode-lang-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300" data-lang="ru">RU</button>
+        <button type="button" class="decode-lang-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white" data-lang="en">EN</button>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <button id="micToggleBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold transition-colors">
+        <span id="micBtnIcon">🎙</span><span id="micBtnLabel">Включить микрофон</span>
+      </button>
+      <button id="micPermBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-sm font-medium border border-amber-500/40">Разрешить</button>
+      <button id="clearDecodeBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium border border-slate-700">Очистить</button>
+      <div class="flex items-center gap-2 text-xs text-slate-300">
+        <label for="micSensSlider">Порог:</label>
+        <input id="micSensSlider" type="range" min="15" max="90" value="45" class="w-24 accent-amber-500" />
+        <span id="micSensVal" class="font-mono-radio text-amber-300 w-10">45%</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-slate-300">
+        <label for="micWpmSlider">Темп:</label>
+        <input id="micWpmSlider" type="range" min="6" max="25" value="14" class="w-24 accent-amber-500" />
+        <span id="micWpmVal" class="font-mono-radio text-amber-300 w-14">14 WPM</span>
+      </div>
+    </div>
+
+    <div id="micPermBanner" class="hidden bg-amber-950/50 border border-amber-500/40 rounded-xl p-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+      <span id="micPermBannerText">Проверьте разрешение микрофона.</span>
+      <button id="downloadHtmlBtn" type="button" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold">⬇ Скачать HTML</button>
+    </div>
+
+    <div class="space-y-1.5">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Сигнал: <span id="detectedFreqText" class="font-mono-radio text-amber-300">— Гц</span></span>
+        <span id="micStatusText" class="text-slate-400">Микрофон выключен</span>
+      </div>
+      <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800 relative">
+        <div id="micLevelBar" class="h-full bg-gradient-to-r from-emerald-500 via-amber-400 to-rose-500 transition-all duration-75" style="width: 0%"></div>
+        <div id="micThresholdMarker" class="absolute top-0 bottom-0 w-0.5 bg-white/80" style="left: 45%"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1">
+        <div class="text-xs text-slate-400">Принятые сигналы:</div>
+        <div id="decodedMorseStream" class="font-mono-radio text-sm text-amber-300 min-h-[64px] max-h-32 overflow-y-auto break-words">...</div>
+      </div>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-slate-400">Расшифровка:</span>
+          <button id="copyDecodedBtn" type="button" class="text-xs text-emerald-400 hover:text-emerald-300 font-medium">Копировать</button>
+        </div>
+        <div id="decodedTextStream" class="text-base font-semibold text-white min-h-[64px] max-h-32 overflow-y-auto break-words"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+      <h3 class="text-base font-semibold text-white">Ручной ключ</h3>
+      <p class="text-xs text-slate-400">Кнопка или <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700 text-slate-200">Пробел</kbd></p>
+      <button id="manualKeyBtn" type="button" class="w-full py-6 rounded-2xl bg-slate-800 hover:bg-slate-700 active:bg-emerald-600 border-2 border-slate-600 active:border-emerald-400 text-white font-bold text-base transition-all select-none">НАЖАТЬ И ДЕРЖАТЬ</button>
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Короткое = ·, длинное = −</span>
+        <span id="manualCurrentSymbol" class="font-mono-radio text-emerald-300 text-sm"></span>
+      </div>
+    </div>
+    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-white">Морзе → Текст</h3>
+        <button id="pasteSampleMorseBtn" type="button" class="text-xs text-sky-400 hover:text-sky-300">Пример</button>
+      </div>
+      <textarea id="morseTextDecodeInput" rows="3" placeholder=".--. .-. .. .-- . -" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 font-mono-radio text-sm text-amber-300 placeholder-slate-500 focus:outline-none focus:border-emerald-500"></textarea>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+        <div class="text-xs text-slate-400 mb-1">Результат:</div>
+        <div id="morseTextDecodeOutput" class="text-base font-semibold text-white min-h-[28px] break-words"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TAB 4 -->
+<section id="panel-live" class="hidden space-y-4">
+  <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 radio-glow space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h2 class="text-base sm:text-lg font-semibold text-white">Живой эфир</h2>
+        </div>
+        <p id="liveStatusText" class="text-xs text-slate-400 mt-0.5">Нажмите «Обновить»</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 bg-slate-950 px-2.5 py-1.5 rounded-lg border border-slate-800 cursor-pointer">
+          <input id="liveAutoToggle" type="checkbox" checked class="accent-emerald-500" />
+          <span>Авто</span>
+        </label>
+        <button id="liveRefreshBtn" type="button" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">↻ Обновить</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div>
+        <label for="liveBandFilter" class="block text-xs font-medium text-slate-400 mb-1">Диапазон</label>
+        <select id="liveBandFilter" class="w-full bg-slate-950 border border-emerald-500/50 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+          <option value="vhf_uhf" selected>135–520 МГц</option><option value="vhf">VHF</option><option value="uhf">UHF</option><option value="all">Все</option>
+        </select>
+      </div>
+      <div>
+        <label for="liveSourceFilter" class="block text-xs font-medium text-slate-400 mb-1">Источник</label>
+        <select id="liveSourceFilter" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+          <option value="all">Все</option><option value="DX">DX</option><option value="POTA">POTA</option><option value="SOTA">SOTA</option>
+        </select>
+      </div>
+      <div>
+        <label for="liveModeFilter" class="block text-xs font-medium text-slate-400 mb-1">Мода</label>
+        <select id="liveModeFilter" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+          <option value="all">Все</option><option value="CW">CW</option><option value="SSB">SSB/FM</option><option value="DIGI">FT8</option>
+        </select>
+      </div>
+      <div>
+        <label for="liveSearchInput" class="block text-xs font-medium text-slate-400 mb-1">Поиск</label>
+        <input id="liveSearchInput" type="text" placeholder="UA, R3..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+      </div>
+    </div>
+    <div id="liveErrorBox" class="hidden bg-rose-950/50 border border-rose-500/40 rounded-xl p-3 text-xs text-rose-200"></div>
+  </div>
+  <div id="liveFreqSummary" class="hidden bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+    <div class="text-xs font-medium text-slate-400">Активные частоты:</div>
+    <div id="liveFreqChips" class="flex flex-wrap gap-1.5"></div>
+  </div>
+  <div id="liveSpotsList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+</section>
+
+</main>
+
+<script>
+// ==================== ДАННЫЕ ====================
+const FREQ_DATA = {
+  RU: { name: "Россия", cities: {
+    "Кострома": [
+      { freq: "145.675 МГц", tx: "145.075 МГц", band: "2 м (УКВ)", name: "Ретранслятор Кострома", who: "Радиолюбители", license: "ham", schedule: "always_evening", source: "433175.ru", notes: "FM-репитер." },
+      { freq: "145.500 МГц", tx: "Симплекс (FM)", band: "2 м", name: "Вызывная 2 м", who: "Радиолюбители", license: "ham", schedule: "commute", source: "ГКРЧ", notes: "Пик утром и вечером." },
+      { freq: "433.500 МГц", tx: "Симплекс", band: "70 см", name: "Вызывная 70 см", who: "Радиолюбители", license: "ham", schedule: "evening", source: "ГКРЧ", notes: "Альтернатива 432.500." },
+      { freq: "433.075 – 434.775 МГц", tx: "LPD (69 кан.)", band: "LPD", name: "Гражданский LPD", who: "Охрана, туристы", license: "free", schedule: "daytime", source: "ГКРЧ", notes: "Без регистрации." },
+      { freq: "446.00625 – 446.09375 МГц", tx: "PMR446 (8)", band: "PMR446", name: "Гражданский PMR", who: "Туристы, семьи", license: "free", schedule: "day_weekend", source: "ГКРЧ", notes: "Лучше пробивает застройку." },
+      { freq: "27.135 МГц", tx: "15 канал, АМ", band: "CB", name: "Дальнобойщики", who: "Водители фур", license: "free", schedule: "daytime", source: "CB", notes: "Живой эфир на трассах." }
+    ],
+    "Москва": [
+      { freq: "145.725 МГц", tx: "145.125 МГц (CTCSS 77.0)", band: "2 м", name: "Репитер ЗАО", who: "Радиолюбители Москвы", license: "ham", schedule: "always_evening", source: "433175.ru", notes: "Субтон 77.0 Гц." },
+      { freq: "435.3375 МГц", tx: "Симплекс", band: "70 см", name: "EchoLink", who: "Голосовая сеть", license: "ham", schedule: "always_evening", source: "433175.ru", notes: "Интернет-линк." },
+      { freq: "438.050 МГц", tx: "430.450 МГц (DMR)", band: "DMR", name: "DMR ЮЗАО", who: "Цифровые радиолюбители", license: "ham", schedule: "always_evening", source: "433175.ru", notes: "Только DMR." },
+      { freq: "145.500 МГц", tx: "Симплекс", band: "2 м", name: "Вызывная 2 м", who: "Радиолюбители", license: "ham", schedule: "commute", source: "ГКРЧ", notes: "Пик 8–10 и 19–23." },
+      { freq: "446.00625 – 446.09375 МГц", tx: "PMR446", band: "PMR446", name: "Безлицензионные", who: "Стройки, курьеры", license: "free", schedule: "daytime", source: "ГКРЧ", notes: "Часто заняты." },
+      { freq: "27.135 МГц", tx: "15 канал", band: "CB", name: "Дальнобойщики МКАД", who: "Водители", license: "free", schedule: "daytime", source: "CB", notes: "Активный эфир." }
+    ],
+    "Санкт-Петербург": [
+      { freq: "145.7375 МГц", tx: "145.1375 МГц", band: "2 м", name: "Репитер RD1AS", who: "Радиолюбители СПб", license: "ham", schedule: "always_evening", source: "433175.ru", notes: "Активный репитер." },
+      { freq: "145.500 МГц", tx: "Симплекс", band: "2 м", name: "Вызывная 2 м", who: "Радиолюбители", license: "ham", schedule: "commute", source: "ГКРЧ", notes: "Общий вызов." },
+      { freq: "433.500 МГц", tx: "Симплекс", band: "70 см", name: "Вызывная 70 см", who: "Радиолюбители", license: "ham", schedule: "evening", source: "ГКРЧ", notes: "При помехах 432.500." },
+      { freq: "446.00625 – 446.09375 МГц", tx: "LPD/PMR", band: "PMR446", name: "Гражданские", who: "Охрана, туристы", license: "free", schedule: "daytime", source: "ГКРЧ", notes: "Без лицензии." },
+      { freq: "27.135 МГц", tx: "15 канал", band: "CB", name: "Дальнобойщики КАД", who: "Водители", license: "free", schedule: "daytime", source: "CB", notes: "КАД, М-10, М-11." }
+    ]
+  }},
+  US: { name: "США", cities: {
+    "Нью-Йорк / Лос-Анджелес": [
+      { freq: "146.520 МГц", tx: "Симплекс", band: "2 м", name: "Национальная 2 м", who: "Technician+", license: "ham", schedule: "commute", source: "ARRL", notes: "Популярная симплекс." },
+      { freq: "446.000 МГц", tx: "Симплекс", band: "70 см", name: "Национальная 70 см", who: "Радиолюбители", license: "ham", schedule: "evening", source: "ARRL", notes: "Хорошо в застройке." },
+      { freq: "462.5625 – 462.7250 МГц", tx: "FRS/GMRS", band: "FRS", name: "Семейные рации", who: "Туристы", license: "free", schedule: "day_weekend", source: "FCC", notes: "FRS без лицензии." },
+      { freq: "52.525 МГц", tx: "Симплекс", band: "6 м", name: "Вызывная 6 м", who: "Technician+", license: "ham", schedule: "evening", source: "ARRL", notes: "Менее загружено." }
+    ]
+  }},
+  GB: { name: "Великобритания", cities: {
+    "Лондон": [
+      { freq: "145.500 МГц", tx: "Симплекс", band: "2 м", name: "Вызывная 2 м", who: "RSGB", license: "ham", schedule: "commute", source: "RSGB", notes: "Переход на 145.550." },
+      { freq: "433.500 МГц", tx: "Симплекс", band: "70 см", name: "Вызывная 70 см", who: "RSGB", license: "ham", schedule: "evening", source: "RSGB", notes: "Основной канал." },
+      { freq: "145.700 МГц", tx: "145.100 (CTCSS 118.8)", band: "2 м", name: "GB3VA", who: "Радиолюбители", license: "ham", schedule: "always_evening", source: "UK Repeaters", notes: "Выход 145.593–794." },
+      { freq: "446.00625 – 446.19375 МГц", tx: "PMR446", band: "PMR446", name: "Безлицензионные", who: "Магазины, туристы", license: "free", schedule: "daytime", source: "Ofcom", notes: "Без лицензии." }
+    ]
+  }},
+  DE: { name: "Германия", cities: {
+    "Берлин": [
+      { freq: "145.500 МГц", tx: "Канал S0", band: "2 м", name: "Вызывная 2 м", who: "DARC", license: "ham", schedule: "commute", source: "DARC", notes: "S2 = 145.550." },
+      { freq: "433.500 МГц", tx: "Канал SU20", band: "70 см", name: "Вызывная 70 см", who: "DARC", license: "ham", schedule: "evening", source: "DARC", notes: "SU20–SU23." },
+      { freq: "145.600 – 145.775 МГц", tx: "Разнос -0.600", band: "2 м", name: "Репитеры", who: "Радиолюбители", license: "ham", schedule: "always_evening", source: "DARC", notes: "R0–R7." },
+      { freq: "438.650 – 439.425 МГц", tx: "Разнос -7.600", band: "70 см", name: "Репитеры", who: "FM/DMR/D-STAR", license: "ham", schedule: "always_evening", source: "DARC", notes: "R70–R101." },
+      { freq: "446.00625 – 446.19375 МГц", tx: "PMR446", band: "PMR446", name: "Безлицензионные", who: "Гражданские", license: "free", schedule: "daytime", source: "BNetzA", notes: "Свободно." }
+    ]
+  }},
+  JP: { name: "Япония", cities: {
+    "Токио": [
+      { freq: "145.000 МГц", tx: "Симплекс", band: "2 м", name: "Вызывная 2 м", who: "JARL", license: "ham", schedule: "commute", source: "JARL", notes: "Аварийная 145.500." },
+      { freq: "433.000 МГц", tx: "Симплекс", band: "70 см", name: "Вызывная 70 см", who: "JARL", license: "ham", schedule: "evening", source: "JARL", notes: "Популярна в городах." },
+      { freq: "433.300 МГц", tx: "D-STAR/C4FM", band: "70 см", name: "Цифровая 70 см", who: "Цифровые", license: "ham", schedule: "evening", source: "JARL", notes: "Цифра и аварийные." }
+    ]
+  }}
+};
+
+const MORSE_RU = { 'А':'.-','Б':'-...','В':'.--','Г':'--.','Д':'-..','Е':'.','Ё':'.','Ж':'...-','З':'--..','И':'..','Й':'.---','К':'-.-','Л':'.-..','М':'--','Н':'-.','О':'---','П':'.--.','Р':'.-.','С':'...','Т':'-','У':'..-','Ф':'..-.','Х':'....','Ц':'-.-.','Ч':'---.','Ш':'----','Щ':'--.-','Ъ':'--.--','Ы':'-.--','Ь':'-..-','Э':'..-..','Ю':'..--','Я':'.-.-' };
+const MORSE_EN = { 'A':'.-','B':'-...','C':'-.-.','D':'-..','E':'.','F':'..-.','G':'--.','H':'....','I':'..','J':'.---','K':'-.-','L':'.-..','M':'--','N':'-.','O':'---','P':'.--.','Q':'--.-','R':'.-.','S':'...','T':'-','U':'..-','V':'...-','W':'.--','X':'-..-','Y':'-.--','Z':'--..' };
+const MORSE_NUM = { '0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.','.':'.-.-.-',',':'--..--','?':'..--..','!':'-.-.--','/':'-..-.','-':'-....-','@':'.--.-.' };
+
+const ENCODE_MAP = { ...MORSE_RU, ...MORSE_EN, ...MORSE_NUM };
+const DECODE_RU = {}; for (const [k,v] of Object.entries(MORSE_RU)) { if (k!=='Ё') DECODE_RU[v]=k; } for (const [k,v] of Object.entries(MORSE_NUM)) DECODE_RU[v]=k;
+const DECODE_EN = {}; for (const [k,v] of Object.entries(MORSE_EN)) DECODE_EN[v]=k; for (const [k,v] of Object.entries(MORSE_NUM)) DECODE_EN[v]=k;
+
+const state = {
+  activeTab: 'freq', country: 'RU', city: 'Кострома',
+  licenseFilter: 'all', searchQuery: '',
+  alphaTab: 'ru', decodeLang: 'ru',
+  wpm: 15, toneHz: 700,
+  isPlaying: false, playAbort: false,
+  micActive: false, micSensitivity: 45, micWpm: 14,
+  micPermissionGranted: false, micAutoRequested: false
+};
+
+// ==================== AUDIO ====================
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) { const A = window.AudioContext || window.webkitAudioContext; audioCtx = new A(); }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2500);
+}
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast('Скопировано')).catch(() => fallbackCopy(text));
+  } else fallbackCopy(text);
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); showToast('Скопировано'); } catch(e) { showToast('Ошибка'); }
+  document.body.removeChild(ta);
+}
+function formatMorseDisplay(s) { return s.replace(/\./g,'·').replace(/-/g,'−'); }
+
+function getActivityEstimate(schedule) {
+  const now = new Date(), hour = now.getHours(), day = now.getDay();
+  const isWeekend = (day === 0 || day === 6);
+  if (schedule === 'always_evening') {
+    if (hour >= 18 && hour <= 23) return { label: 'Высокая', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+    if (hour >= 7 && hour < 18) return { label: 'Средняя', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+    return { label: 'Тише', cls: 'bg-slate-800 text-slate-400 border-slate-700' };
+  }
+  if (schedule === 'commute') {
+    if ((hour >= 7 && hour <= 10) || (hour >= 18 && hour <= 23)) return { label: 'Высокая', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+    if (hour > 10 && hour < 18) return { label: 'Средняя', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+    return { label: 'Низкая', cls: 'bg-slate-800 text-slate-400 border-slate-700' };
+  }
+  if (schedule === 'evening') {
+    if (hour >= 19 && hour <= 23) return { label: 'Высокая', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+    return { label: 'Средняя', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+  }
+  if (schedule === 'daytime') {
+    if (hour >= 8 && hour <= 20) return { label: 'Высокая', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+    return { label: 'Ночной', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+  }
+  if (schedule === 'day_weekend') {
+    if (isWeekend && hour >= 9 && hour <= 21) return { label: 'Высокая', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+    if (hour >= 9 && hour <= 20) return { label: 'Средняя', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+    return { label: 'Низкая', cls: 'bg-slate-800 text-slate-400 border-slate-700' };
+  }
+  return { label: 'Средняя', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+}
+
+function updateTimeBanner() {
+  const now = new Date();
+  const days = ['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+  const hh = String(now.getHours()).padStart(2,'0');
+  const mm = String(now.getMinutes()).padStart(2,'0');
+  document.getElementById('localTimeBanner').textContent = `${days[now.getDay()]}, ${hh}:${mm} • ${state.city}`;
+}
+
+function populateCities() {
+  const citySelect = document.getElementById('citySelect');
+  const citiesObj = FREQ_DATA[state.country].cities;
+  const cityNames = Object.keys(citiesObj);
+  citySelect.innerHTML = '';
+  cityNames.forEach(c => { const opt = document.createElement('option'); opt.value = c; opt.textContent = c; citySelect.appendChild(opt); });
+  if (!cityNames.includes(state.city)) state.city = cityNames[0];
+  citySelect.value = state.city;
+}
+
+function renderFrequencies() {
+  updateTimeBanner();
+  const listEl = document.getElementById('freqList');
+  const items = (FREQ_DATA[state.country].cities[state.city] || []).filter(item => {
+    if (state.licenseFilter !== 'all' && item.license !== state.licenseFilter) return false;
+    if (state.searchQuery.trim()) {
+      const q = state.searchQuery.trim().toLowerCase();
+      const hay = `${item.freq} ${item.name} ${item.who} ${item.band} ${item.notes}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (items.length === 0) { listEl.innerHTML = `<div class="col-span-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center text-sm text-slate-400">Ничего не найдено.</div>`; return; }
+  listEl.innerHTML = items.map(item => {
+    const act = getActivityEstimate(item.schedule);
+    const licBadge = item.license === 'free'
+      ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">Без лицензии</span>`
+      : `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30">Позывной</span>`;
+    return `<article class="bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between gap-3 transition-colors">
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div><div class="font-mono-radio text-lg font-bold text-emerald-400">${item.freq}</div><div class="text-xs text-slate-400 font-mono-radio">${item.tx}</div></div>
+          <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${act.cls}">${act.label}</span>
+        </div>
+        <div><h3 class="text-sm font-semibold text-white">${item.name}</h3><p class="text-xs text-slate-300 mt-0.5"><span class="text-slate-400">Кто:</span> ${item.who}</p></div>
+        <p class="text-xs text-slate-400">${item.notes}</p>
+      </div>
+      <div class="pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">${licBadge}<span class="px-2 py-0.5 rounded-md text-[11px] bg-slate-800 text-slate-300 border border-slate-700">${item.band}</span></div>
+        <div class="flex items-center gap-2"><span class="text-[11px] text-slate-500">${item.source}</span>
+        <button type="button" data-copy="${item.freq}" class="copy-freq-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300 border border-slate-700">Копировать</button></div>
+      </div>
+    </article>`;
+  }).join('');
+  listEl.querySelectorAll('.copy-freq-btn').forEach(btn => btn.addEventListener('click', () => copyText(btn.getAttribute('data-copy'))));
+}
+
+// ==================== MORSE ====================
+function encodeTextToMorse(text) {
+  const words = text.toUpperCase().trim().split(/\s+/).filter(Boolean);
+  return words.map(word => [...word].map(ch => ENCODE_MAP[ch] || '').filter(Boolean).join(' ')).join(' / ');
+}
+function updateMorsePreview() {
+  const ascii = encodeTextToMorse(document.getElementById('morseInput').value);
+  document.getElementById('morseOutput').textContent = ascii ? formatMorseDisplay(ascii) : 'Введите текст...';
+}
+function playToneSegment(ctx, freq, startTime, durationSec) {
+  const osc = ctx.createOscillator(), gain = ctx.createGain();
+  osc.type = 'sine'; osc.frequency.setValueAtTime(freq, startTime);
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(0.35, startTime + 0.006);
+  gain.gain.setValueAtTime(0.35, Math.max(startTime + 0.006, startTime + durationSec - 0.006));
+  gain.gain.linearRampToValueAtTime(0.0001, startTime + durationSec);
+  osc.connect(gain); gain.connect(ctx.destination);
+  osc.start(startTime); osc.stop(startTime + durationSec + 0.01);
+}
+function stopMorsePlayback() {
+  state.playAbort = true; state.isPlaying = false;
+  document.getElementById('txLed').className = 'w-3.5 h-3.5 rounded-full led-off transition-all duration-75';
+  document.getElementById('playMorseLabel').textContent = 'Воспроизвести';
+}
+async function playMorseSequence(asciiMorse) {
+  if (!asciiMorse) return;
+  stopMorsePlayback(); await new Promise(r => setTimeout(r, 30));
+  const ctx = getAudioCtx();
+  state.isPlaying = true; state.playAbort = false;
+  document.getElementById('playMorseLabel').textContent = 'Идёт...';
+  const dotMs = 1200 / state.wpm;
+  const led = document.getElementById('txLed');
+  const tokens = asciiMorse.split('');
+  for (let i = 0; i < tokens.length; i++) {
+    if (state.playAbort) break;
+    const ch = tokens[i];
+    if (ch === '.') { led.className = 'w-3.5 h-3.5 rounded-full led-on transition-all duration-75'; playToneSegment(ctx, state.toneHz, ctx.currentTime, dotMs/1000); await new Promise(r => setTimeout(r, dotMs)); led.className = 'w-3.5 h-3.5 rounded-full led-off transition-all duration-75'; await new Promise(r => setTimeout(r, dotMs)); }
+    else if (ch === '-') { led.className = 'w-3.5 h-3.5 rounded-full led-on transition-all duration-75'; playToneSegment(ctx, state.toneHz, ctx.currentTime, (dotMs*3)/1000); await new Promise(r => setTimeout(r, dotMs*3)); led.className = 'w-3.5 h-3.5 rounded-full led-off transition-all duration-75'; await new Promise(r => setTimeout(r, dotMs)); }
+    else if (ch === ' ') await new Promise(r => setTimeout(r, dotMs*2));
+    else if (ch === '/') await new Promise(r => setTimeout(r, dotMs*4));
+  }
+  state.isPlaying = false;
+  led.className = 'w-3.5 h-3.5 rounded-full led-off transition-all duration-75';
+  document.getElementById('playMorseLabel').textContent = 'Воспроизвести';
+}
+function renderAlphabet() {
+  const grid = document.getElementById('alphabetGrid');
+  let map = MORSE_RU;
+  if (state.alphaTab === 'en') map = MORSE_EN;
+  if (state.alphaTab === 'num') map = MORSE_NUM;
+  grid.innerHTML = Object.entries(map).map(([char, code]) => `<button type="button" data-code="${code}" class="alpha-card bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 rounded-xl p-2.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer"><span class="text-lg font-bold text-white">${char}</span><span class="font-mono-radio text-xs text-emerald-400 tracking-widest">${formatMorseDisplay(code)}</span></button>`).join('');
+  grid.querySelectorAll('.alpha-card').forEach(btn => btn.addEventListener('click', () => playMorseSequence(btn.getAttribute('data-code'))));
+}
+function decodeMorseString(asciiStr, lang) {
+  const dict = lang === 'en' ? DECODE_EN : DECODE_RU;
+  const normalized = asciiStr.replace(/·/g,'.').replace(/−|—/g,'-').trim();
+  if (!normalized) return '';
+  return normalized.split(/\s*\/\s*/).map(word => word.trim().split(/\s+/).map(sym => dict[sym] || (sym ? '?' : '')).join('')).join(' ');
+}
+function updateTextDecode() {
+  document.getElementById('morseTextDecodeOutput').textContent = decodeMorseString(document.getElementById('morseTextDecodeInput').value, state.decodeLang);
+}
+
+// ==================== LIVE DECODE ====================
+let liveMorseBuffer = '', liveDecodedText = '', currentSymbol = '', keyDownAt = 0;
+let charFlushTimer = null, wordFlushTimer = null;
+
+function flushLiveChar() {
+  if (!currentSymbol) return;
+  const dict = state.decodeLang === 'en' ? DECODE_EN : DECODE_RU;
+  const letter = dict[currentSymbol] || '?';
+  liveMorseBuffer += (liveMorseBuffer && !liveMorseBuffer.endsWith(' ') ? ' ' : '') + formatMorseDisplay(currentSymbol);
+  liveDecodedText += letter;
+  currentSymbol = '';
+  renderLiveDecoded();
+}
+function flushLiveWord() {
+  flushLiveChar();
+  if (liveDecodedText && !liveDecodedText.endsWith(' ')) { liveMorseBuffer += ' / '; liveDecodedText += ' '; renderLiveDecoded(); }
+}
+function renderLiveDecoded() {
+  document.getElementById('decodedMorseStream').textContent = (liveMorseBuffer + (currentSymbol ? ' ' + formatMorseDisplay(currentSymbol) : '')).trim() || '...';
+  document.getElementById('decodedTextStream').textContent = liveDecodedText;
+  document.getElementById('manualCurrentSymbol').textContent = formatMorseDisplay(currentSymbol);
+}
+function clearDecodedStream() {
+  liveMorseBuffer = ''; liveDecodedText = ''; currentSymbol = '';
+  clearTimeout(charFlushTimer); clearTimeout(wordFlushTimer);
+  renderLiveDecoded();
+}
+
+// ==================== MANUAL KEY ====================
+let manualOsc = null, manualGain = null, isManualDown = false;
+function manualKeyDown() {
+  if (isManualDown) return;
+  isManualDown = true; keyDownAt = performance.now();
+  clearTimeout(charFlushTimer); clearTimeout(wordFlushTimer);
+  const ctx = getAudioCtx();
+  manualOsc = ctx.createOscillator(); manualGain = ctx.createGain();
+  manualOsc.frequency.value = state.toneHz;
+  manualGain.gain.setValueAtTime(0.001, ctx.currentTime);
+  manualGain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.008);
+  manualOsc.connect(manualGain); manualGain.connect(ctx.destination);
+  manualOsc.start();
+  document.getElementById('rxLed').className = 'w-3.5 h-3.5 rounded-full led-rx-on transition-all duration-75';
+}
+function manualKeyUp() {
+  if (!isManualDown) return;
+  isManualDown = false;
+  const dur = performance.now() - keyDownAt;
+  if (manualGain && manualOsc) { const ctx = getAudioCtx(); manualGain.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.01); manualOsc.stop(ctx.currentTime + 0.02); }
+  document.getElementById('rxLed').className = 'w-3.5 h-3.5 rounded-full led-off transition-all duration-75';
+  const dotMs = 1200 / state.wpm;
+  currentSymbol += dur < dotMs * 2 ? '.' : '-';
+  renderLiveDecoded();
+  charFlushTimer = setTimeout(flushLiveChar, dotMs * 2.8);
+  wordFlushTimer = setTimeout(flushLiveWord, dotMs * 6.5);
+}
+
+// ==================== MICROPHONE ====================
+let micStream = null, micAnalyser = null, micAnimId = null;
+let micToneActive = false, micToneStart = 0, micSilenceStart = 0;
+
+function showGlobalMicBanner(text) {
+  document.getElementById('globalMicBannerText').textContent = text;
+  document.getElementById('globalMicBanner').classList.remove('hidden');
+}
+function hideGlobalMicBanner() {
+  document.getElementById('globalMicBanner').classList.add('hidden');
+}
+
+// 🔑 АВТОЗАПРОС МИКРОФОНА
+async function autoRequestMicOnDecodeTab() {
+  if (state.micAutoRequested || state.micActive) return;
+  state.micAutoRequested = true;
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    const msg = 'Микрофон недоступен в этом приложении. Проверьте разрешение RECORD_AUDIO.';
+    document.getElementById('micPermBannerText').textContent = msg;
+    document.getElementById('micPermBanner').classList.remove('hidden');
+    document.getElementById('micStatusText').textContent = 'Не поддерживается';
+    showGlobalMicBanner(msg);
+    return;
+  }
+
+  let permissionState = 'prompt';
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const status = await navigator.permissions.query({ name: 'microphone' });
+      permissionState = status.state;
+    }
+  } catch (e) {}
+
+  if (permissionState === 'granted') {
+    state.micPermissionGranted = true;
+    document.getElementById('micStatusText').textContent = 'Микрофон разрешён ✓';
+    document.getElementById('micPermBanner').classList.add('hidden');
+    hideGlobalMicBanner();
+    return;
+  }
+  if (permissionState === 'denied') {
+    const msg = 'Доступ к микрофону запрещён. Настройки → Приложения → РадиоСпутник → Разрешения → Микрофон → Разрешить.';
+    document.getElementById('micPermBannerText').textContent = msg;
+    document.getElementById('micPermBanner').classList.remove('hidden');
+    document.getElementById('micStatusText').textContent = 'Доступ запрещён';
+    showGlobalMicBanner(msg);
+    return;
+  }
+
+  // 🔥 РЕАЛЬНЫЙ ЗАПРОС — система покажет диалог
+  try {
+    const tempStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+    tempStream.getTracks().forEach(t => t.stop());
+    state.micPermissionGranted = true;
+    document.getElementById('micStatusText').textContent = 'Микрофон разрешён ✓';
+    document.getElementById('micPermBanner').classList.add('hidden');
+    hideGlobalMicBanner();
+    showToast('Доступ к микрофону получен!');
+  } catch (err) {
+    const errorName = err.name || 'Error';
+    let msg = '';
+    if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
+      msg = 'Вы отклонили доступ. Разрешите микрофон в настройках: Настройки → Приложения → РадиоСпутник → Разрешения → Микрофон.';
+    } else if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
+      msg = 'Микрофон не найден на устройстве.';
+    } else if (errorName === 'NotReadableError') {
+      msg = 'Микрофон занят другим приложением.';
+    } else {
+      msg = 'Ошибка доступа: ' + errorName;
+    }
+    document.getElementById('micPermBannerText').textContent = msg;
+    document.getElementById('micPermBanner').classList.remove('hidden');
+    document.getElementById('micStatusText').textContent = 'Ошибка: ' + errorName;
+    showGlobalMicBanner(msg);
+  }
+}
+
+async function toggleMicrophone() {
+  if (state.micActive) { stopMicrophone(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast('Микрофон не поддерживается');
+    showGlobalMicBanner('Микрофон недоступен. Проверьте разрешения приложения.');
+    return;
+  }
+  try {
+    document.getElementById('micPermBanner').classList.add('hidden');
+    try { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+    state.micPermissionGranted = true;
+    hideGlobalMicBanner();
+
+    const ctx = getAudioCtx();
+    const source = ctx.createMediaStreamSource(micStream);
+    micAnalyser = ctx.createAnalyser();
+    micAnalyser.fftSize = 2048;
+    micAnalyser.smoothingTimeConstant = 0.25;
+    source.connect(micAnalyser);
+    state.micActive = true; micToneActive = false; micSilenceStart = performance.now();
+    document.getElementById('micBtnLabel').textContent = 'Остановить';
+    document.getElementById('micStatusText').textContent = 'Слушаю эфир...';
+    document.getElementById('micToggleBtn').classList.replace('bg-amber-600', 'bg-rose-600');
+    document.getElementById('micToggleBtn').classList.replace('hover:bg-amber-500', 'hover:bg-rose-500');
+
+    const dataArray = new Uint8Array(micAnalyser.frequencyBinCount);
+    const sampleRate = ctx.sampleRate;
+    const binHz = sampleRate / micAnalyser.fftSize;
+    const minBin = Math.floor(350 / binHz);
+    const maxBin = Math.ceil(1300 / binHz);
+
+    const loop = () => {
+      if (!state.micActive) return;
+      micAnalyser.getByteFrequencyData(dataArray);
+      let maxVal = 0, maxIdx = minBin;
+      for (let i = minBin; i <= maxBin; i++) if (dataArray[i] > maxVal) { maxVal = dataArray[i]; maxIdx = i; }
+      const pct = Math.min(100, Math.round((maxVal / 255) * 100));
+      document.getElementById('micLevelBar').style.width = pct + '%';
+      if (pct > 15) document.getElementById('detectedFreqText').textContent = Math.round(maxIdx * binHz) + ' Гц';
+      const now = performance.now();
+      const dotMs = 1200 / state.micWpm;
+      const isSignal = pct >= state.micSensitivity;
+      if (isSignal && !micToneActive) {
+        micToneActive = true; micToneStart = now;
+        const gap = now - micSilenceStart;
+        if (currentSymbol && gap > dotMs * 2.5 && gap <= dotMs * 6) flushLiveChar();
+        else if (gap > dotMs * 6) flushLiveWord();
+        document.getElementById('rxLed').className = 'w-3.5 h-3.5 rounded-full led-rx-on transition-all duration-75';
+      } else if (!isSignal && micToneActive) {
+        micToneActive = false; micSilenceStart = now;
+        const toneDur = now - micToneStart;
+        document.getElementById('rxLed').className = 'w-3.5 h-3.5 rounded-full led-off transition-all duration-75';
+        if (toneDur > 20) { currentSymbol += toneDur < dotMs * 2 ? '.' : '-'; renderLiveDecoded(); }
+      } else if (!isSignal && !micToneActive) {
+        const gap = now - micSilenceStart;
+        if (currentSymbol && gap > dotMs * 3) flushLiveChar();
+        if (liveDecodedText && !liveDecodedText.endsWith(' ') && gap > dotMs * 7) flushLiveWord();
+      }
+      micAnimId = requestAnimationFrame(loop);
+    };
+    micAnimId = requestAnimationFrame(loop);
+  } catch (err) {
+    const errorName = err.name || 'Error';
+    document.getElementById('micStatusText').textContent = 'Ошибка: ' + errorName;
+    const msg = 'Не удалось получить доступ: ' + errorName + '. Разрешите микрофон в настройках.';
+    document.getElementById('micPermBannerText').textContent = msg;
+    document.getElementById('micPermBanner').classList.remove('hidden');
+    showGlobalMicBanner(msg);
+    showToast('Нет доступа к микрофону');
+  }
+}
+
+function stopMicrophone() {
+  state.micActive = false;
+  cancelAnimationFrame(micAnimId);
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  document.getElementById('micBtnLabel').textContent = 'Включить микрофон';
+  document.getElementById('micStatusText').textContent = 'Микрофон выключен';
+  document.getElementById('micLevelBar').style.width = '0%';
+  document.getElementById('rxLed').className = 'w-3.5 h-3.5 rounded-full led-off transition-all duration-75';
+  document.getElementById('micToggleBtn').classList.replace('bg-rose-600', 'bg-amber-600');
+  document.getElementById('micToggleBtn').classList.replace('hover:bg-rose-500', 'hover:bg-amber-500');
+}
+
+async function requestMicPermissionOnly() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showToast('Не поддерживается'); return; }
+  try {
+    const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    tempStream.getTracks().forEach(t => t.stop());
+    state.micPermissionGranted = true;
+    document.getElementById('micPermBanner').classList.add('hidden');
+    document.getElementById('micStatusText').textContent = 'Доступ разрешён ✓';
+    hideGlobalMicBanner();
+    showToast('Доступ получен!');
+  } catch (err) {
+    document.getElementById('micPermBanner').classList.remove('hidden');
+    document.getElementById('micStatusText').textContent = 'Отклонено (' + (err.name || 'Error') + ')';
+    showGlobalMicBanner('Доступ отклонён. Разрешите в настройках телефона.');
+    showToast('Запрос отклонён');
+  }
+}
+
+// ==================== TABS ====================
+function switchTab(tab) {
+  state.activeTab = tab;
+  ['freq','morse','decode','live'].forEach(t => {
+    const panel = document.getElementById('panel-' + t);
+    const btn = document.getElementById('tabBtn-' + t);
+    const base = 'tab-btn px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors text-center' + (t === 'live' ? ' inline-flex items-center justify-center gap-1.5' : '');
+    if (t === tab) { panel.classList.remove('hidden'); btn.className = base + ' bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'; }
+    else { panel.classList.add('hidden'); btn.className = base + ' text-slate-400 hover:text-slate-200'; }
+  });
+  if (tab === 'decode') setTimeout(autoRequestMicOnDecodeTab, 300);
+  if (tab === 'live' && !liveSpotsLoadedOnce) fetchLiveSpots();
+}
+
+document.getElementById('tabBtn-freq').addEventListener('click', () => switchTab('freq'));
+document.getElementById('tabBtn-morse').addEventListener('click', () => switchTab('morse'));
+document.getElementById('tabBtn-decode').addEventListener('click', () => switchTab('decode'));
+document.getElementById('tabBtn-live').addEventListener('click', () => switchTab('live'));
+
+document.getElementById('countrySelect').addEventListener('change', e => { state.country = e.target.value; populateCities(); renderFrequencies(); });
+document.getElementById('citySelect').addEventListener('change', e => { state.city = e.target.value; renderFrequencies(); });
+document.getElementById('licenseFilter').addEventListener('change', e => { state.licenseFilter = e.target.value; renderFrequencies(); });
+document.getElementById('freqSearch').addEventListener('input', e => { state.searchQuery = e.target.value; renderFrequencies(); });
+
+document.getElementById('morseInput').addEventListener('input', updateMorsePreview);
+document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => { document.getElementById('morseInput').value = btn.getAttribute('data-text'); updateMorsePreview(); }));
+document.getElementById('copyMorseBtn').addEventListener('click', () => { const a = encodeTextToMorse(document.getElementById('morseInput').value); if (a) copyText(a); });
+document.getElementById('playMorseBtn').addEventListener('click', () => playMorseSequence(encodeTextToMorse(document.getElementById('morseInput').value)));
+document.getElementById('stopMorseBtn').addEventListener('click', stopMorsePlayback);
+document.getElementById('wpmSlider').addEventListener('input', e => { state.wpm = Number(e.target.value); document.getElementById('wpmVal').textContent = state.wpm + ' WPM'; });
+document.getElementById('toneSlider').addEventListener('input', e => { state.toneHz = Number(e.target.value); document.getElementById('toneVal').textContent = state.toneHz + ' Гц'; });
+
+document.querySelectorAll('.alpha-tab-btn').forEach(btn => btn.addEventListener('click', () => {
+  state.alphaTab = btn.getAttribute('data-alpha');
+  document.querySelectorAll('.alpha-tab-btn').forEach(b => b.className = b === btn ? 'alpha-tab-btn px-3 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300' : 'alpha-tab-btn px-3 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white');
+  renderAlphabet();
+}));
+document.querySelectorAll('.decode-lang-btn').forEach(btn => btn.addEventListener('click', () => {
+  state.decodeLang = btn.getAttribute('data-lang');
+  document.querySelectorAll('.decode-lang-btn').forEach(b => b.className = b === btn ? 'decode-lang-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300' : 'decode-lang-btn px-2.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white');
+  updateTextDecode();
+}));
+
+document.getElementById('micToggleBtn').addEventListener('click', toggleMicrophone);
+document.getElementById('micPermBtn').addEventListener('click', requestMicPermissionOnly);
+document.getElementById('retryMicBtn').addEventListener('click', requestMicPermissionOnly);
+document.getElementById('downloadHtmlBtn').addEventListener('click', () => {
+  const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'radio_companion.html';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Файл сохранён');
+});
+document.getElementById('clearDecodeBtn').addEventListener('click', clearDecodedStream);
+document.getElementById('copyDecodedBtn').addEventListener('click', () => { if (liveDecodedText.trim()) copyText(liveDecodedText.trim()); });
+document.getElementById('micSensSlider').addEventListener('input', e => { state.micSensitivity = Number(e.target.value); document.getElementById('micSensVal').textContent = state.micSensitivity + '%'; document.getElementById('micThresholdMarker').style.left = state.micSensitivity + '%'; });
+document.getElementById('micWpmSlider').addEventListener('input', e => { state.micWpm = Number(e.target.value); document.getElementById('micWpmVal').textContent = state.micWpm + ' WPM'; });
+
+const manualKeyBtn = document.getElementById('manualKeyBtn');
+manualKeyBtn.addEventListener('pointerdown', e => { e.preventDefault(); manualKeyDown(); });
+manualKeyBtn.addEventListener('pointerup', manualKeyUp);
+manualKeyBtn.addEventListener('pointerleave', () => { if (isManualDown) manualKeyUp(); });
+window.addEventListener('keydown', e => { if (state.activeTab === 'decode' && e.code === 'Space' && document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); manualKeyDown(); } });
+window.addEventListener('keyup', e => { if (state.activeTab === 'decode' && e.code === 'Space' && isManualDown) { e.preventDefault(); manualKeyUp(); } });
+
+document.getElementById('morseTextDecodeInput').addEventListener('input', updateTextDecode);
+document.getElementById('pasteSampleMorseBtn').addEventListener('click', () => { document.getElementById('morseTextDecodeInput').value = '.--. .-. .. .-- . -'; updateTextDecode(); });
+
+// ==================== LIVE SPOTS ====================
+let liveSpotsData = [], liveSpotsLoadedOnce = false, liveAutoTimer = null;
+
+function normalizeMode(rawMode, comment) {
+  const m = (rawMode || '').toUpperCase(), c = (comment || '').toUpperCase();
+  if (m.includes('CW') || c.includes('CW')) return 'CW';
+  if (m.includes('FT8') || m.includes('FT4') || m.includes('RTTY') || m.includes('DIGI') || c.includes('FT8') || c.includes('FT4')) return 'DIGI';
+  if (m.includes('SSB') || m.includes('USB') || m.includes('LSB') || m.includes('FM') || m.includes('AM')) return 'SSB';
+  return m || 'SSB';
+}
+
+async function fetchLiveSpots() {
+  const statusEl = document.getElementById('liveStatusText');
+  const errBox = document.getElementById('liveErrorBox');
+  const btn = document.getElementById('liveRefreshBtn');
+  if (!navigator.onLine) {
+    errBox.textContent = 'Нет подключения к интернету.';
+    errBox.classList.remove('hidden');
+    statusEl.textContent = 'Офлайн';
+    return;
+  }
+  statusEl.textContent = 'Загрузка...';
+  errBox.classList.add('hidden');
+  btn.disabled = true; btn.textContent = 'Загрузка...';
+  const collected = [], errors = [];
+
+  const tasks = [
+    fetch('https://api.pota.app/spot/activator').then(r => { if (!r.ok) throw new Error('POTA ' + r.status); return r.json(); }).then(arr => {
+      (arr || []).forEach(s => {
+        const f = parseFloat(s.frequency);
+        const mhz = !isNaN(f) ? (f > 1000 ? f/1000 : f) : null;
+        collected.push({ source: 'POTA', callsign: s.activator || '—', freqMhz: mhz, freq: mhz !== null ? mhz.toFixed(3) + ' МГц' : (s.frequency || '—'), mode: normalizeMode(s.mode, s.comments), location: s.locationDesc || s.reference || 'Парк', spotter: s.spotter || '—', comment: s.comments || s.name || '', time: s.spotTime ? s.spotTime.slice(11,16) + ' UTC' : '' });
+      });
+    }).catch(e => errors.push('POTA: ' + e.message)),
+    fetch('https://api2.sota.org.uk/api/spots/-1/all').then(r => { if (!r.ok) throw new Error('SOTA ' + r.status); return r.json(); }).then(arr => {
+      (arr || []).forEach(s => {
+        const f = parseFloat(s.frequency);
+        collected.push({ source: 'SOTA', callsign: s.activatorCallsign || '—', freqMhz: !isNaN(f) ? f : null, freq: s.frequency ? s.frequency + ' МГц' : '—', mode: normalizeMode(s.mode, s.comments), location: (s.associationCode || '') + ' ' + (s.summitName || s.summitCode || ''), spotter: s.callsign || '—', comment: s.comments || '', time: s.timeStamp ? s.timeStamp.slice(11,16) + ' UTC' : '' });
+      });
+    }).catch(e => errors.push('SOTA: ' + e.message)),
+    fetch('https://web.cluster.iz3mez.it/spots.json').then(r => { if (!r.ok) throw new Error('DX ' + r.status); return r.json(); }).then(arr => {
+      (arr || []).slice(0, 30).forEach(s => {
+        const f = parseFloat(s.frequency);
+        const mhz = !isNaN(f) ? f/1000 : null;
+        collected.push({ source: 'DX', callsign: s.spotted || '—', freqMhz: mhz, freq: mhz !== null ? mhz.toFixed(3) + ' МГц' : (s.frequency || '—'), mode: normalizeMode('', s.spotter_comment), location: ((s.spotted_flag || '') + ' ' + (s.spotted_country || s.band || '')).trim(), spotter: s.spotter || '—', comment: s.spotter_comment || '', time: s.spot_time || '' });
+      });
+    }).catch(e => errors.push('DX: ' + e.message))
+  ];
+
+  await Promise.all(tasks);
+  liveSpotsLoadedOnce = true; liveSpotsData = collected;
+  const now = new Date();
+  statusEl.textContent = `Обновлено ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')} • ${collected.length} станций`;
+  if (errors.length > 0 && collected.length === 0) { errBox.textContent = 'Ошибки: ' + errors.join('; '); errBox.classList.remove('hidden'); }
+  else if (errors.length > 0) { errBox.textContent = 'Часть недоступна: ' + errors.join('; '); errBox.classList.remove('hidden'); }
+  btn.disabled = false; btn.textContent = '↻ Обновить';
+  renderLiveSpots();
+}
+
+function renderLiveSpots() {
+  const listEl = document.getElementById('liveSpotsList');
+  const summaryBox = document.getElementById('liveFreqSummary');
+  const chipsEl = document.getElementById('liveFreqChips');
+  const bandFilter = document.getElementById('liveBandFilter').value;
+  const srcFilter = document.getElementById('liveSourceFilter').value;
+  const modeFilter = document.getElementById('liveModeFilter').value;
+  const q = document.getElementById('liveSearchInput').value.trim().toLowerCase();
+
+  const filtered = liveSpotsData.filter(s => {
+    if (bandFilter === 'vhf_uhf' && (s.freqMhz === null || s.freqMhz < 135 || s.freqMhz > 520)) return false;
+    if (bandFilter === 'vhf' && (s.freqMhz === null || s.freqMhz < 136 || s.freqMhz > 174)) return false;
+    if (bandFilter === 'uhf' && (s.freqMhz === null || s.freqMhz < 400 || s.freqMhz > 520)) return false;
+    if (srcFilter !== 'all' && s.source !== srcFilter) return false;
+    if (modeFilter !== 'all' && s.mode !== modeFilter) return false;
+    if (q) { const hay = `${s.callsign} ${s.freq} ${s.location} ${s.comment} ${s.mode}`.toLowerCase(); if (!hay.includes(q)) return false; }
+    return true;
+  });
+
+  const uniqueFreqs = [...new Set(filtered.map(s => s.freq).filter(f => f && f !== '—'))];
+  if (uniqueFreqs.length > 0) {
+    summaryBox.classList.remove('hidden');
+    chipsEl.innerHTML = uniqueFreqs.map(f => `<button type="button" data-copy="${f}" class="live-chip-btn font-mono-radio text-xs px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-emerald-300 border border-emerald-500/30">${f}</button>`).join('');
+    chipsEl.querySelectorAll('.live-chip-btn').forEach(btn => btn.addEventListener('click', () => copyText(btn.getAttribute('data-copy'))));
+  } else summaryBox.classList.add('hidden');
+
+  if (filtered.length === 0) {
+    const local = (FREQ_DATA[state.country].cities[state.city] || []).filter(i => !i.freq.startsWith('27.'));
+    listEl.innerHTML = `<div class="col-span-full bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+      <div class="text-sm text-slate-300">В DX-спотах нет передач в диапазоне <span class="text-emerald-300 font-semibold">${bandFilter === 'vhf' ? 'VHF' : bandFilter === 'uhf' ? 'UHF' : '135–520 МГц'}</span>. DX-сеть в основном КВ.</div>
+      <div class="flex flex-wrap gap-2"><button type="button" id="switchToAllBandsBtn" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">Показать все</button><button type="button" id="goToLocalFreqBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-300 border border-slate-700">Каналы ${state.city}</button></div>
+      <div class="pt-2 border-t border-slate-800"><div class="text-xs text-slate-400 mb-2">Рабочие частоты для ${state.city}:</div><div class="flex flex-wrap gap-1.5">${local.map(it => `<button type="button" data-copy="${it.freq}" class="copy-live-fallback font-mono-radio text-xs px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-emerald-300 border border-slate-700">${it.freq}</button>`).join('')}</div></div>
+    </div>`;
+    document.getElementById('switchToAllBandsBtn').addEventListener('click', () => { document.getElementById('liveBandFilter').value = 'all'; renderLiveSpots(); });
+    document.getElementById('goToLocalFreqBtn').addEventListener('click', () => switchTab('freq'));
+    listEl.querySelectorAll('.copy-live-fallback').forEach(b => b.addEventListener('click', () => copyText(b.getAttribute('data-copy'))));
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(s => {
+    const srcCls = s.source === 'DX' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : s.source === 'POTA' ? 'bg-sky-500/15 text-sky-300 border-sky-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+    const modeCls = s.mode === 'CW' ? 'bg-purple-500/20 text-purple-300 border-purple-500/40' : 'bg-slate-800 text-slate-300 border-slate-700';
+    return `<article class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex flex-col justify-between gap-2.5">
+      <div class="flex items-start justify-between gap-2">
+        <div><div class="flex items-center gap-2 flex-wrap"><span class="text-base font-bold text-white font-mono-radio">${s.callsign}</span><span class="px-2 py-0.5 rounded-md text-[11px] font-medium border ${srcCls}">${s.source}</span><span class="px-2 py-0.5 rounded-md text-[11px] font-medium border ${modeCls}">${s.mode}</span></div><div class="text-xs text-slate-400 mt-0.5">${s.location}</div></div>
+        <div class="text-right"><div class="font-mono-radio text-sm sm:text-base font-bold text-emerald-400">${s.freq}</div><div class="text-[11px] text-slate-500">${s.time}</div></div>
+      </div>
+      ${s.comment ? `<p class="text-xs text-slate-300 truncate">${s.comment}</p>` : ''}
+      <div class="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[11px] text-slate-500"><span>Спот: ${s.spotter}</span><button type="button" data-copy="${s.freq}" class="copy-live-freq px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300 border border-slate-700">Копировать</button></div>
+    </article>`;
+  }).join('');
+  listEl.querySelectorAll('.copy-live-freq').forEach(btn => btn.addEventListener('click', () => copyText(btn.getAttribute('data-copy'))));
+}
+
+document.getElementById('liveRefreshBtn').addEventListener('click', fetchLiveSpots);
+document.getElementById('liveBandFilter').addEventListener('change', renderLiveSpots);
+document.getElementById('liveSourceFilter').addEventListener('change', renderLiveSpots);
+document.getElementById('liveModeFilter').addEventListener('change', renderLiveSpots);
+document.getElementById('liveSearchInput').addEventListener('input', renderLiveSpots);
+document.getElementById('liveAutoToggle').addEventListener('change', e => {
+  clearInterval(liveAutoTimer);
+  if (e.target.checked) liveAutoTimer = setInterval(() => { if (state.activeTab === 'live') fetchLiveSpots(); }, 60000);
+});
+liveAutoTimer = setInterval(() => { if (state.activeTab === 'live') fetchLiveSpots(); }, 60000);
+
+// ==================== INIT ====================
+populateCities();
+renderFrequencies();
+updateMorsePreview();
+renderAlphabet();
+setInterval(updateTimeBanner, 30000);
+fetchLiveSpots();
+
+// Обработка изменения сетевого статуса
+window.addEventListener('online', () => { if (state.activeTab === 'live') fetchLiveSpots(); });
+</script>
+</body>
+          </html>
